@@ -94,8 +94,12 @@ h1 .v { display: block; -webkit-text-stroke: 1.5px var(--fg); color: transparent
   transition: transform .6s cubic-bezier(.2, .8, .2, 1);
 }
 .fan .card .meta { display: none; }
-.fan .card:hover, .fan .card:focus-visible { transform: translateX(-50%) rotate(calc(var(--k) * 11deg)) translateY(-26px); z-index: 9; }
-.fan:hover .card:not(:hover) { transform: translateX(-50%) rotate(calc(var(--k) * 15deg)) translateY(calc(abs(var(--k)) * 18px)); }
+.fan .card:focus-visible { transform: translateX(-50%) rotate(calc(var(--k) * 11deg)) translateY(-26px); z-index: 9; }
+/* Touch screens keep :hover after a tap, which would leave the fan stuck open. */
+@media (hover: hover) {
+  .fan .card:hover { transform: translateX(-50%) rotate(calc(var(--k) * 11deg)) translateY(-26px); z-index: 9; }
+  .fan:hover .card:not(:hover) { transform: translateX(-50%) rotate(calc(var(--k) * 15deg)) translateY(calc(abs(var(--k)) * 18px)); }
+}
 .fan .card[style*="--k: 0"] .foil { animation: sweep 6s ease-in-out infinite; opacity: .3; }
 @keyframes sweep {
   0%, 100% { -webkit-mask-position: 0% 30%; mask-position: 0% 30%; --hue: -25deg; }
@@ -119,6 +123,10 @@ h1 .v { display: block; -webkit-text-stroke: 1.5px var(--fg); color: transparent
 select { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 8px 30px 8px 14px; font-size: 13px; cursor: pointer; appearance: none; max-width: 100%;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238f8aa3' fill='none' stroke-width='1.5'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 12px center; }
+.filters { display: contents; }
+.filter-btn { display: none; }
+.filter-btn[aria-expanded="true"] { color: var(--fg); border-color: color-mix(in oklab, var(--gold) 60%, var(--line)); }
+.filter-btn b { min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--gold); color: var(--bg); font: 600 11px/18px var(--mono); text-align: center; }
 .size { display: flex; align-items: center; gap: 8px; color: var(--mute); font: 400 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
 .size input { width: 96px; accent-color: var(--gold); }
 .summary { width: 100%; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; font: 400 12px var(--mono); color: var(--mute); }
@@ -140,7 +148,7 @@ select { background: var(--panel); border: 1px solid var(--line); border-radius:
 .pick-hint.err { color: var(--down); }
 
 /* ---------- Grid + card ---------- */
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--card-w), 44vw), 1fr)); gap: 34px 22px; padding-block: 32px 80px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--card-w), 50% - 12px), 1fr)); gap: 34px 22px; padding-block: 32px 80px; }
 .card { all: unset; display: flex; flex-direction: column; gap: 12px; cursor: pointer; position: relative; min-width: 0; -webkit-tap-highlight-color: transparent; }
 .card:focus-visible .art { outline: 2px solid var(--gold); outline-offset: 4px; }
 .art { position: relative; aspect-ratio: 63 / 88; max-width: 100%; border-radius: var(--radius); overflow: hidden; isolation: isolate;
@@ -235,9 +243,26 @@ footer { padding-block: 0 48px; color: var(--mute); font: 400 12px var(--mono); 
 footer a { color: inherit; }
 
 @media (max-width: 860px) {
-  .hero { grid-template-columns: 1fr; padding-block: 32px 16px; gap: 8px; }
-  .fan { order: -1; height: 280px; }
-  .fan .card { width: 140px; }
+  .hero { grid-template-columns: minmax(0, 1fr); padding-block: 24px 20px; gap: 16px; }
+  /* The rotated outer cards swing below their own baseline; lift the fan so they stay inside it. */
+  .fan { order: -1; height: 272px; }
+  .fan .card { width: 140px; bottom: 74px; }
+  /* Only search and the filter button stay on screen; the rest drops down from the bar. */
+  .bar .wrap { flex-wrap: nowrap; gap: 8px; padding-block: 8px; }
+  .search { flex-basis: 0; }
+  .filter-btn { display: inline-flex; min-height: 42px; }
+  .filters { display: none; position: absolute; top: 100%; left: 0; right: 0; max-height: calc(100dvh - 80px - env(safe-area-inset-top, 0px)); overflow-y: auto;
+    padding: 14px max(20px, env(safe-area-inset-right, 0px)) 18px max(20px, env(safe-area-inset-left, 0px));
+    background: var(--bg); border-block: 1px solid var(--line); box-shadow: 0 30px 40px -20px rgba(0,0,0,.8); }
+  .bar.open .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .filters .chips, .filters #sort { grid-column: 1 / -1; }
+  .filters .chip { flex: 1; min-height: 38px; }
+  .filters select, .filters .toggle { width: 100%; min-height: 44px; }
+  .filters .toggle { justify-content: center; }
+  main > .summary { padding-top: 14px; }
+  .grid { padding-top: 18px; }
+  /* iOS zooms the page when a focused field is smaller than 16px. */
+  .search input, .pick input, select { font-size: 16px; }
   .size { display: none; }
   .lb { grid-template-columns: 1fr; align-content: start; overflow-y: auto; gap: 22px; padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px)); padding-top: max(70px, env(safe-area-inset-top, 0px)); }
   .lb-stage { height: auto; }
@@ -291,6 +316,10 @@ footer a { color: inherit; }
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
       <input id="q" type="search" placeholder="Search name, set, number…" autocomplete="off" aria-label="Search cards">
     </label>
+    <button class="toggle filter-btn" id="filterBtn" type="button" aria-expanded="false" aria-controls="filters">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg>Filter<b id="nFilters" hidden></b>
+    </button>
+    <div class="filters" id="filters">
     <div class="chips" id="cond" role="group" aria-label="Condition">
       <button class="chip" data-v="all" aria-pressed="true">All<small id="nAll"></small></button>
       <button class="chip" data-v="graded" aria-pressed="false">Graded<small id="nGraded"></small></button>
@@ -317,7 +346,8 @@ footer a { color: inherit; }
       <span class="off">Show sealed</span><span class="on">Sealed shown</span><small id="nSealed" style="font:400 11px var(--mono);opacity:.7"></small>
     </button>
     <label class="size">Size <input id="size" type="range" min="150" max="340" step="10" value="210" aria-label="Card size"></label>
-    <div class="summary"><span id="summary">Loading collection…</span><span id="fresh"></span></div>
+    </div>
+    <div class="summary" id="summaryRow"><span id="summary">Loading collection…</span><span id="fresh"></span></div>
   </div>
 </nav>
 
@@ -395,12 +425,17 @@ function glow(c) {
 }
 
 /* ---------- Rendering ---------- */
-function cardHTML(c, extra = "") {
+// PriceCharting names its files by height; a card is about 0.71 as wide. [height, width]
+const THUMBS = [[240, 171], [320, 228], [530, 378]];
+// `sizes` tells the browser how wide the card is drawn, so sharp screens get the bigger file.
+// "auto" uses the real width where supported; the rest is the fallback.
+const GRID_SIZES = "auto, (max-width: 860px) 46vw, 300px", FAN_SIZES = "auto, (max-width: 860px) 140px, 220px";
+function cardHTML(c, extra = "", sizes = GRID_SIZES) {
   const ten = /\b10\b/.test(c.grade);
   return `<button class="card" data-i="${c.idx}" ${extra} aria-label="${esc(c.name)} ${esc(c.number ? "#" + c.number : "")}, ${esc(c.grade)}">
     <span class="halo" style="--art: url('${img(c, 240)}')"></span>
     <div class="art" style="--art: url('${img(c, 240)}')">
-      <img src="${img(c, 240)}" alt="" loading="lazy" decoding="async" data-full="${img(c, 1600)}">
+      <img ${c.image ? `srcset="${THUMBS.map(([h, w]) => `${img(c, h)} ${w}w`).join(", ")}" sizes="${sizes}"` : ""} src="${img(c, 240)}" alt="" loading="lazy" decoding="async">
       <span class="foil"></span><span class="glare"></span>
       ${c.graded ? `<span class="badge${ten ? " ten" : ""}">${esc(c.grade.replace("Grade ", ""))}</span>` : ""}
       ${c.qty > 1 ? `<span class="badge qty">×${c.qty}</span>` : ""}
@@ -435,6 +470,9 @@ function filtered() {
 
 function render() {
   view = filtered();
+  const on = ["cond", "lang", "set"].filter((k) => state[k] !== "all").length;
+  $("#nFilters").hidden = !on;
+  $("#nFilters").textContent = on;
   const grid = $("#grid");
   if (!view.length) {
     grid.innerHTML = `<div class="state"><h2>Nothing in the vault</h2><p>No cards match these filters.</p><button class="btn" id="reset">Clear filters</button></div>`;
@@ -491,7 +529,7 @@ function summarize() {
   if (!sets.includes(state.set)) state.set = "all";
   $("#set").value = state.set;
   const order = [3, 1, 0, 2, 4].filter((i) => top[i]);
-  $("#fan").innerHTML = order.map((i) => cardHTML(top[i], `style="--k: ${[0, -1, 1, -2, 2][i]}"`)).join("");
+  $("#fan").innerHTML = order.map((i) => cardHTML(top[i], `style="--k: ${[0, -1, 1, -2, 2][i]}"`, FAN_SIZES)).join("");
   // Center card on top of the stack
   $("#fan").querySelectorAll(".card").forEach((el) => { el.style.zIndex = 5 - Math.abs(parseInt(el.style.getPropertyValue("--k"))); });
   render();
@@ -680,9 +718,26 @@ for (const host of [$("#grid"), $("#fan")]) {
     const card = e.target.closest(".card"), c = card && cards[card.dataset.i];
     if (host.id === "fan" && card.style.getPropertyValue("--k").trim() === "0" && c) glow(c);
   }, true);
+  // A few cards lack the larger files: fall back to the 240px one every card has.
+  host.addEventListener("error", (e) => { if (e.target.srcset) e.target.removeAttribute("srcset"); }, true);
 }
 
 /* ---------- Controls ---------- */
+// Small screens: filters fold into a panel under the search field, and the card count
+// moves out of the sticky bar to the top of the grid.
+const bar = $(".bar"), narrow = matchMedia("(max-width: 860px)");
+function setFilters(on) { bar.classList.toggle("open", on); $("#filterBtn").setAttribute("aria-expanded", on); }
+$("#filterBtn").onclick = () => setFilters(!bar.classList.contains("open"));
+document.addEventListener("click", (e) => { if (!bar.contains(e.target)) setFilters(false); });
+bar.addEventListener("keydown", (e) => { if (e.key === "Escape" && bar.classList.contains("open")) { setFilters(false); $("#filterBtn").focus(); } });
+$("#q").addEventListener("focus", () => setFilters(false));
+function placeSummary() {
+  setFilters(false);
+  if (narrow.matches) $("#grid").before($("#summaryRow")); else $(".bar .wrap").append($("#summaryRow"));
+}
+narrow.addEventListener("change", placeSummary);
+placeSummary();
+
 let qt;
 $("#q").addEventListener("input", (e) => { clearTimeout(qt); qt = setTimeout(() => { state.q = e.target.value; render(); }, 120); });
 $("#cond").addEventListener("click", (e) => {
