@@ -220,6 +220,8 @@ select { background: var(--panel); border: 1px solid var(--line); border-radius:
 /* Detail view: the card is the whole show, so the holo runs stronger than in the grid. */
 .lb .art .foil { opacity: .6; filter: saturate(3.6) contrast(1.55) brightness(1.12) blur(3px) hue-rotate(var(--hue, 0deg)); }
 .lb .art .glare { opacity: 1; }
+/* On touch, script moves the card every frame; sideways drags tilt it, vertical ones still scroll. */
+@media not all and (hover: hover) and (pointer: fine) { .lb .art { transition: none; touch-action: pan-y; } }
 .lb.enter .art { animation: flip .8s cubic-bezier(.2, .8, .2, 1); }
 @keyframes flip { from { transform: perspective(1400px) rotateY(-100deg) scale(.8); opacity: 0; } }
 .lb-info { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
@@ -264,11 +266,13 @@ footer a { color: inherit; }
   /* iOS zooms the page when a focused field is smaller than 16px. */
   .search input, .pick input, select { font-size: 16px; }
   .size { display: none; }
-  .lb { grid-template-columns: 1fr; align-content: start; overflow-y: auto; gap: 22px; padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px)); padding-top: max(70px, env(safe-area-inset-top, 0px)); }
+  .lb { --lb-card: min(78vw, calc(62dvh * 63 / 88)); --lb-top: max(70px, env(safe-area-inset-top, 0px)); grid-template-columns: 1fr; align-content: start; overflow: hidden auto; gap: 22px; padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px)); padding-top: var(--lb-top); }
   .lb-stage { height: auto; }
-  .lb .art { width: min(78vw, calc(62dvh * 63 / 88)); }
-  .lb-nav { top: auto; bottom: max(16px, env(safe-area-inset-bottom, 0px)); translate: none; position: fixed; }
-  .lb-info { padding-bottom: 80px; }
+  .lb .art { width: var(--lb-card); }
+  /* Arrows sit left and right of the card, level with its middle. */
+  .lb-nav { top: calc(var(--lb-top) + var(--lb-card) * 44 / 63); }
+  .lb-nav.prev { left: max(6px, env(safe-area-inset-left, 0px)); } .lb-nav.next { right: max(6px, env(safe-area-inset-right, 0px)); }
+  .lb-info { padding-bottom: 24px; }
   .lb-val { font-size: 44px; }
 }
 @media (max-width: 480px) {
@@ -784,6 +788,7 @@ function open(c) {
   lb.hidden = false;
   document.body.style.overflow = "hidden";
   show(true);
+  sway();
   $("#lbX").focus();
 }
 function close() {
@@ -840,7 +845,7 @@ function show(enter) {
       ${c.qty > 1 ? `<dt>Quantity</dt><dd>${c.qty} copies<span class="money"> · ${fmt2(c.price * c.qty)}</span></dd>` : ""}
     </dl>
     ${c.url ? `<a class="lb-link" href="https://www.pricecharting.com${esc(c.url)}" target="_blank" rel="noopener">Open on PriceCharting ↗</a>` : ""}
-    <div class="lb-hint">${pos + 1} / ${list.length}${fine ? " · ← → to browse · Esc to close" : " · swipe to browse"}</div>`;
+    <div class="lb-hint">${pos + 1} / ${list.length}${fine ? " · ← → to browse · Esc to close" : " · drag the card to tilt it"}</div>`;
   glow(c);
   if (enter && !calm) { lb.classList.remove("enter"); void lb.offsetWidth; lb.classList.add("enter"); }
 }
@@ -867,13 +872,36 @@ lb.addEventListener("pointermove", (e) => {
   lb.classList.remove("enter");
   tilt(art, e.clientX / innerWidth, e.clientY / innerHeight, 24);
 });
-let sx = null, sy = null;
-lb.addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse") { sx = e.clientX; sy = e.clientY; } });
-lb.addEventListener("pointerup", (e) => {
-  if (sx === null) return;
-  const dx = e.clientX - sx, dy = e.clientY - sy; sx = null;
-  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) step(dx < 0 ? 1 : -1);
-});
+// Touch: the card sways on its own so the foil keeps moving, and follows the finger while
+// you drag it. Browsing is on the arrow buttons, so a drag never flips to another card.
+let drag = null, swayId = 0;
+function sway() {
+  cancelAnimationFrame(swayId);
+  if (fine) return;
+  let x = 0.5, y = 0.5, t = 0, last = performance.now();
+  const frame = (now) => {
+    if (lb.hidden) { drag = null; return; }
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (!drag) t += dt;
+    const to = drag || (calm ? { x: 0.5, y: 0.5 } : { x: 0.5 + 0.34 * Math.sin(t * 1.1), y: 0.5 + 0.2 * Math.sin(t * 0.75) });
+    const k = 1 - Math.exp(-dt * (drag ? 14 : 3.5)); // quick under the finger, soft when let go
+    x += (to.x - x) * k; y += (to.y - y) * k;
+    const art = $("#lbStage .art");
+    if (art) tilt(art, x, y, drag ? 30 : 24);
+    swayId = requestAnimationFrame(frame);
+  };
+  swayId = requestAnimationFrame(frame);
+}
+function dragTo(e) {
+  const art = $("#lbStage .art"); if (!art) return;
+  // Layout size, not the tilted outline, so the tilt doesn't feed back into itself.
+  const r = $("#lbStage").getBoundingClientRect(), w = art.offsetWidth, h = art.offsetHeight;
+  const at = (v) => Math.min(1, Math.max(0, v));
+  drag = { x: at((e.clientX - r.left - (r.width - w) / 2) / w), y: at((e.clientY - r.top - (r.height - h) / 2) / h) };
+}
+lb.addEventListener("pointerdown", (e) => { if (!fine && e.isPrimary && e.target.closest(".art")) { lb.classList.remove("enter"); dragTo(e); } });
+lb.addEventListener("pointermove", (e) => { if (drag && e.isPrimary) dragTo(e); });
+for (const end of ["pointerup", "pointercancel"]) lb.addEventListener(end, (e) => { if (e.isPrimary) drag = null; });
 
 load();
 </script>
